@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Areesh: Shadow Blade</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        /* Custom Game Styles & Theme */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #070b14;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        .font-title {
+            font-family: 'Cinzel', serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #070b14;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Juicy Touch Buttons */
+        .touch-btn {
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(6px);
+            border: 2px solid rgba(56, 189, 248, 0.4);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+            transition: transform 0.08s ease, background 0.08s ease, border-color 0.08s ease;
+        }
+        .touch-btn:active, .touch-btn.active {
+            transform: scale(0.92);
+            background: rgba(56, 189, 248, 0.35);
+            border-color: rgba(56, 189, 248, 0.9);
+        }
+        .touch-btn-slash {
+            background: rgba(159, 18, 57, 0.55);
+            border: 2px solid rgba(251, 113, 133, 0.55);
+            box-shadow: 0 4px 20px rgba(225, 29, 72, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        }
+        .touch-btn-slash:active, .touch-btn-slash.active {
+            transform: scale(0.9);
+            background: rgba(225, 29, 72, 0.7);
+            border-color: #fda4af;
+        }
+        /* Glowing Title Text */
+        .glow-title {
+            text-shadow: 0 0 20px rgba(56, 189, 248, 0.65), 0 0 45px rgba(225, 29, 72, 0.45);
+        }
+        .ui-glass {
+            background: rgba(7, 11, 20, 0.72);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        /* Wave Banner Animation */
+        @keyframes bannerFade {
+            0% { opacity: 0; transform: translate(-50%, -40%) scale(0.85); }
+            15% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+            25% { transform: translate(-50%, -50%) scale(1); }
+            80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -60%) scale(1.05); }
+        }
+        .animate-banner {
+            animation: bannerFade 2.2s ease-out forwards;
+        }
+        /* Combo Pop */
+        @keyframes comboPop {
+            0% { transform: scale(1.45); }
+            100% { transform: scale(1); }
+        }
+        .combo-pop {
+            animation: comboPop 0.18s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Main Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD (Top Bar) -->
+    <div id="hud" class="absolute top-0 left-0 right-0 p-3 sm:p-5 flex justify-between items-start pointer-events-none z-10 hidden">
+        <!-- Left: Areesh Status & Health -->
+        <div class="flex flex-col gap-1.5">
+            <div class="flex items-center gap-2">
+                <span class="font-title font-black text-base sm:text-xl tracking-wider text-cyan-300 drop-shadow-[0_0_8px_rgba(56,189,248,0.8)]">
+                    AREESH
+                </span>
+                <span id="waveBadge" class="text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-rose-600/80 text-white border border-rose-400/50 tracking-widest uppercase">
+                    Wave 1
+                </span>
+            </div>
+            <!-- Hearts Container -->
+            <div id="heartsContainer" class="flex items-center gap-1 sm:gap-1.5"></div>
+        </div>
+
+        <!-- Right: Score, Combo & Mute -->
+        <div class="flex items-start gap-3">
+            <div class="text-right">
+                <div class="text-xs uppercase tracking-widest text-slate-400 font-semibold">Score</div>
+                <div id="scoreText" class="text-xl sm:text-3xl font-extrabold text-white tabular-nums drop-shadow-md">0</div>
+                <div id="comboContainer" class="mt-0.5 opacity-0 transition-opacity duration-200">
+                    <span id="comboText" class="font-title font-black text-sm sm:text-lg text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.75)]">
+                        0x COMBO
+                    </span>
+                </div>
+            </div>
+            <!-- Mute Toggle Button -->
+            <button id="muteBtn" aria-label="Toggle Sound" class="pointer-events-auto p-2 sm:p-2.5 rounded-xl ui-glass text-slate-200 hover:text-cyan-300 transition active:scale-95">
+                <svg id="soundOnIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                </svg>
+                <svg id="soundOffIcon" class="w-5 h-5 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Wave Announcement Banner -->
+    <div id="waveBanner" class="absolute top-1/3 left-1/2 pointer-events-none z-20 hidden text-center">
+        <div id="waveBannerText" class="font-title font-black text-3xl sm:text-5xl text-white glow-title tracking-widest uppercase">
+            WAVE 1
+        </div>
+        <div id="waveBannerSub" class="text-xs sm:text-sm text-cyan-300 font-semibold tracking-[0.3em] uppercase mt-1">
+            SHADOWS APPROACH
+        </div>
+    </div>
+
+    <!-- On-Screen Touch / Mobile Controls -->
+    <div id="touchControls" class="absolute bottom-4 left-0 right-0 px-4 sm:px-8 flex justify-between items-end pointer-events-none z-20 hidden">
+        <!-- D-Pad Left / Right -->
+        <div class="flex gap-3 pointer-events-auto">
+            <button id="btnLeft" class="touch-btn w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-cyan-200" aria-label="Move Left">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                </svg>
+            </button>
+            <button id="btnRight" class="touch-btn w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-cyan-200" aria-label="Move Right">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Action Buttons: Jump & Slash -->
+        <div class="flex gap-3 sm:gap-4 items-end pointer-events-auto">
+            <button id="btnJump" class="touch-btn w-14 h-14 sm:w-16 sm:h-16 rounded-full flex flex-col items-center justify-center text-cyan-200" aria-label="Jump">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/>
+                </svg>
+                <span class="text-[9px] font-bold tracking-wider uppercase">Jump</span>
+            </button>
+            <button id="btnSlash" class="touch-btn-slash w-16 h-16 sm:w-20 sm:h-20 rounded-full flex flex-col items-center justify-center text-rose-100" aria-label="Sword Slash">
+                <svg class="w-7 h-7 sm:w-8 sm:h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 4.5l-11 11m0 0l-3 3m3-3l-2-2m2 2l2 2M15 4l5 5"/>
+                </svg>
+                <span class="text-[9px] sm:text-[10px] font-black tracking-wider uppercase">Slash</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="startScreen" class="absolute inset-0 z-30 flex flex-col items-center justify-center p-6 bg-slate-950/60 backdrop-blur-sm">
+        <div class="max-w-md w-full text-center flex flex-col items-center">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-xs font-bold tracking-[0.25em] uppercase mb-3">
+                Moonlit Dojo
+            </div>
+            <h1 class="font-title font-black text-4xl sm:text-6xl text-white glow-title leading-tight">
+                AREESH
+            </h1>
+            <h2 class="font-title font-bold text-lg sm:text-2xl text-rose-400 tracking-[0.35em] uppercase mt-1 mb-6 drop-shadow-[0_0_12px_rgba(244,63,94,0.6)]">
+                Shadow Blade
+            </h2>
+
+            <!-- Controls Hint Card -->
+            <div class="ui-glass rounded-2xl p-4 mb-7 w-full text-xs sm:text-sm text-slate-300 grid grid-cols-3 gap-2 text-center">
+                <div>
+                    <div class="font-bold text-cyan-300 mb-0.5">Move</div>
+                    <div class="text-slate-400">A / D or ◀ ▶</div>
+                </div>
+                <div>
+                    <div class="font-bold text-cyan-300 mb-0.5">Jump ×2</div>
+                    <div class="text-slate-400">W / ▲ / Space</div>
+                </div>
+                <div>
+                    <div class="font-bold text-rose-400 mb-0.5">Slash</div>
+                    <div class="text-slate-400">J / Z / Click</div>
+                </div>
+            </div>
+
+            <button id="startBtn" class="px-10 py-3.5 rounded-2xl font-title font-black text-lg tracking-widest uppercase text-white bg-gradient-to-r from-cyan-500 to-rose-600 shadow-[0_0_30px_rgba(56,189,248,0.45)] hover:shadow-[0_0_40px_rgba(225,29,72,0.65)] hover:scale-105 active:scale-95 transition">
+                Play Game
+            </button>
+            <p class="mt-4 text-[11px] text-slate-400">On-screen touch controls included for mobile play</p>
+        </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameOverScreen" class="absolute inset-0 z-30 flex flex-col items-center justify-center p-6 bg-slate-950/75 backdrop-blur-md hidden">
+        <div class="ui-glass max-w-sm w-full rounded-3xl p-6 sm:p-8 text-center border border-rose-500/30 shadow-[0_0_50px_rgba(225,29,72,0.2)]">
+            <div class="text-xs font-bold tracking-[0.3em] text-rose-400 uppercase mb-1">Fallen in Battle</div>
+            <h2 class="font-title font-black text-3xl sm:text-4xl text-white glow-title mb-5">GAME OVER</h2>
+
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="bg-slate-900/70 rounded-2xl p-3 border border-slate-700/60">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400">Final Score</div>
+                    <div id="finalScore" class="text-2xl font-extrabold text-cyan-300 tabular-nums">0</div>
+                </div>
+                <div class="bg-slate-900/70 rounded-2xl p-3 border border-slate-700/60">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400">Wave Reached</div>
+                    <div id="finalWave" class="text-2xl font-extrabold text-rose-400 tabular-nums">1</div>
+                </div>
+                <div class="bg-slate-900/70 rounded-2xl p-3 border border-slate-700/60">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400">Enemies Slain</div>
+                    <div id="finalKills" class="text-2xl font-extrabold text-white tabular-nums">0</div>
+                </div>
+                <div class="bg-slate-900/70 rounded-2xl p-3 border border-slate-700/60">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400">Max Combo</div>
+                    <div id="finalCombo" class="text-2xl font-extrabold text-amber-400 tabular-nums">0x</div>
+                </div>
+            </div>
+
+            <button id="restartBtn" class="w-full py-3.5 rounded-2xl font-title font-black text-base tracking-widest uppercase text-white bg-gradient-to-r from-rose-600 to-cyan-500 shadow-[0_0_25px_rgba(225,29,72,0.4)] hover:scale-[1.03] active:scale-95 transition">
+                Fight Again
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================
+ *  AREESH: SHADOW BLADE
+ *  Self-contained 2D HTML5 Canvas Ninja Action Game
+ * ============================================================
+ */
+
+(() => {
+    'use strict';
+
+    // --- Canvas & DOM References ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const hud = document.getElementById('hud');
+    const heartsContainer = document.getElementById('heartsContainer');
+    const scoreText = document.getElementById('scoreText');
+    const waveBadge = document.getElementById('waveBadge');
+    const comboContainer = document.getElementById('comboContainer');
+    const comboText = document.getElementById('comboText');
+
+    const waveBanner = document.getElementById('waveBanner');
+    const waveBannerText = document.getElementById('waveBannerText');
+    const waveBannerSub = document.getElementById('waveBannerSub');
+
+    const startScreen = document.getElementById('startScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const touchControls = document.getElementById('touchControls');
+
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const soundOnIcon = document.getElementById('soundOnIcon');
+    const soundOffIcon = document.getElementById('soundOffIcon');
+
+    const finalScoreEl = document.getElementById('finalScore');
+    const finalWaveEl = document.getElementById('finalWave');
+    const finalKillsEl = document.getElementById('finalKills');
+    const finalComboEl = document.getElementById('finalCombo');
+
+    const btnLeft = document.getElementById('btnLeft');
+    const btnRight = document.getElementById('btnRight');
+    const btnJump = document.getElementById('btnJump');
+    const btnSlash = document.getElementById('btnSlash');
+
+    // --- Web Audio API Synthesizer (No External Files) ---
+    let audioCtx = null;
+    let isMuted = false;
+
+    function initAudio() {
+        try {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        } catch (err) {
+            // Audio not supported gracefully ignored
+        }
+    }
+
+    function playSound(type) {
+        if (isMuted || !audioCtx) return;
+        try {
+            const now = audioCtx.currentTime;
+            if (type === 'slash') {
+                // Sharp filtered white noise swoosh
+                const bufferSize = Math.floor(audioCtx.sampleRate * 0.14);
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+                }
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1800, now);
+                filter.frequency.exponentialRampToValueAtTime(420, now + 0.13);
+                filter.Q.value = 1.8;
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+                noise.start(now);
+            } else if (type === 'hit') {
+                // Crisp sword impact + low thump
+                const osc = audioCtx.createOscillator();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(190, now);
+                osc.frequency.exponentialRampToValueAtTime(48, now + 0.12);
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.13);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.13);
+            } else if (type === 'jump') {
+                const osc = audioCtx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(480, now + 0.11);
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            } else if (type === 'hurt') {
+                const osc = audioCtx.createOscillator();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.linearRampToValueAtTime(60, now + 0.22);
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.23);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.23);
+            }
+        } catch (err) {
+            // Safe fallback
+        }
+    }
+
+    // --- Game State & Responsive Dimensions ---
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let groundY = height - 110;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const GRAVITY = 2100;
+    let gameState = 'start'; // 'start' | 'playing' | 'gameover'
+
+    let score = 0;
+    let wave = 1;
+    let kills = 0;
+    let combo = 0;
+    let maxCombo = 0;
+    let comboTimer = 0;
+
+    let hitstopTimer = 0;
+    let screenShake = 0;
+    let lastTime = 0;
+    let waveSpawnRemaining = 0;
+    let spawnCooldown = 0;
+    let waveTransitionTimer = 0;
+
+    // Input State
+    const keys = {
+        left: false,
+        right: false,
+        jumpPressed: false,
+        slashPressed: false
+    };
+
+    // --- Player: Areesh ---
+    const player = {
+        name: 'Areesh',
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        w: 36,
+        h: 64,
+        facing: 1, // 1 right, -1 left
+        onGround: true,
+        jumpsLeft: 2,
+        hp: 5,
+        maxHp: 5,
+        invulnTimer: 0,
+        // Combat
+        attacking: false,
+        attackTimer: 0,
+        attackCooldown: 0,
+        attackDuration: 0.2,
+        comboStep: 0, // Alternates cyan / crimson blade arc
+        hitEnemiesThisSwing: new Set(),
+        // Animation
+        runPhase: 0,
+        scarfPoints: []
+    };
+
+    function resetPlayer() {
+        player.x = width / 2;
+        player.y = groundY;
+        player.vx = 0;
+        player.vy = 0;
+        player.facing = 1;
+        player.onGround = true;
+        player.jumpsLeft = 2;
+        player.hp = player.maxHp;
+        player.invulnTimer = 0;
+        player.attacking = false;
+        player.attackTimer = 0;
+        player.attackCooldown = 0;
+        player.comboStep = 0;
+        player.hitEnemiesThisSwing.clear();
+        player.scarfPoints = [];
+        for (let i = 0; i < 6; i++) {
+            player.scarfPoints.push({ x: player.x - i * 8, y: player.y - 44 });
+        }
+    }
+
+    // --- Entities & Effects ---
+    let enemies = [];
+    let particles = [];
+    let slashArcs = [];
+    let petals = [];
+    let stars = [];
+    let floatingTexts = [];
+
+    function initEnvironment() {
+        stars = [];
+        for (let i = 0; i < 65; i++) {
+            stars.push({
+                x: Math.random() * width,
+                y: Math.random() * (groundY * 0.72),
+                size: Math.random() * 1.8 + 0.5,
+                alpha: Math.random() * 0.7 + 0.3,
+                twinkleSpeed: Math.random() * 2 + 1
+            });
+        }
+        petals = [];
+        for (let i = 0; i < 28; i++) {
+            petals.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                size: Math.random() * 4 + 2.5,
+                vx: -(Math.random() * 35 + 20),
+                vy: Math.random() * 35 + 25,
+                rot: Math.random() * Math.PI * 2,
+                vRot: (Math.random() - 0.5) * 3,
+                color: Math.random() > 0.3 ? 'rgba(251, 113, 133, 0.72)' : 'rgba(253, 164, 175, 0.65)'
+            });
+        }
+    }
+
+    function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Adjust rooftop ground height for mobile & desktop
+        groundY = width < 640 ? height - 135 : height - 105;
+
+        if (player.y > groundY || gameState === 'start') {
+            player.y = groundY;
+        }
+        player.x = Math.max(40, Math.min(width - 40, player.x || width / 2));
+        enemies.forEach(e => {
+            if (e.y > groundY) e.y = groundY;
+        });
+
+        initEnvironment();
+    }
+
+    window.addEventListener('resize', resize);
+
+    // --- UI Helpers ---
+    function updateHeartsUI() {
+        heartsContainer.innerHTML = '';
+        for (let i = 0; i < player.maxHp; i++) {
+            const filled = i < player.hp;
+            const heart = document.createElement('span');
+            heart.innerHTML = `
+                <svg class="w-5 h-5 sm:w-6 sm:h-6 transition-transform duration-150 ${filled ? 'text-rose-500 drop-shadow-[0_0_8px_rgba(244,63,94,0.85)]' : 'text-slate-700'}" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                </svg>
+            `;
+            heartsContainer.appendChild(heart);
+        }
+    }
+
+    function updateScoreUI() {
+        scoreText.textContent = score.toLocaleString();
+        waveBadge.textContent = `Wave ${wave}`;
+        if (combo > 1) {
+            comboContainer.style.opacity = '1';
+            comboText.textContent = `${combo}x COMBO`;
+            comboText.classList.remove('combo-pop');
+            void comboText.offsetWidth; // trigger reflow
+            comboText.classList.add('combo-pop');
+        } else {
+            comboContainer.style.opacity = '0';
+        }
+    }
+
+    function showWaveBanner(num, subtitle) {
+        waveBannerText.textContent = `WAVE ${num}`;
+        waveBannerSub.textContent = subtitle;
+        waveBanner.classList.remove('hidden');
+        waveBanner.classList.remove('animate-banner');
+        void waveBanner.offsetWidth;
+        waveBanner.classList.add('animate-banner');
+    }
+
+    // --- Spawn Logic ---
+    function startWave(num) {
+        wave = num;
+        waveSpawnRemaining = 5 + num * 3;
+        spawnCooldown = 0.6;
+        const subtitles = [
+            'SHADOWS APPROACH',
+            'THE BLADES SHARPEN',
+            'DASH NINJAS EMERGE',
+            'IRON SAMURAI MARCH',
+            'BLOOD MOON RISES'
+        ];
+        showWaveBanner(num, subtitles[(num - 1) % subtitles.length]);
+        updateScoreUI();
+    }
+
+    function spawnEnemy() {
+        const fromLeft = Math.random() < 0.5;
+        const x = fromLeft ? -45 : width + 45;
+
+        // Variety based on wave
+        const roll = Math.random();
+        let type = 'ninja'; // Regular foot soldier
+        if (wave >= 2 && roll > 0.68) type = 'dash';
+        if (wave >= 3 && roll > 0.85) type = 'samurai';
+
+        const speedScale = 1 + (wave - 1) * 0.06;
+        let hp = 1;
+        let speed = (130 + Math.random() * 35) * speedScale;
+        let w = 34;
+        let h = 60;
+        let points = 100;
+        let color = '#1e293b';
+        let accent = '#f43f5e';
+
+        if (type === 'dash') {
+            hp = 1;
+            speed = (210 + Math.random() * 40) * speedScale;
+            w = 32;
+            h = 56;
+            points = 150;
+            color = '#312e81';
+            accent = '#a855f7';
+        } else if (type === 'samurai') {
+            hp = 3;
+            speed = (95 + Math.random() * 20) * speedScale;
+            w = 46;
+            h = 74;
+            points = 300;
+            color = '#3f1d2e';
+            accent = '#f59e0b';
+        }
+
+        enemies.push({
+            type,
+            x,
+            y: groundY,
+            vx: 0,
+            vy: 0,
+            w,
+            h,
+            hp,
+            maxHp: hp,
+            speed,
+            facing: fromLeft ? 1 : -1,
+            points,
+            color,
+            accent,
+            hurtTimer: 0,
+            attackCooldown: 0,
+            runPhase: Math.random() * Math.PI * 2,
+            dashTimer: type === 'dash' ? 1.4 + Math.random() * 1.2 : 0
+        });
+    }
+
+    // --- Particle & Effect Spawners ---
+    function spawnParticles(x, y, color, count, speed = 260) {
+        for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const spd = Math.random() * speed + 60;
+            particles.push({
+                x,
+                y,
+                vx: Math.cos(angle) * spd,
+                vy: Math.sin(angle) * spd - 60,
+                size: Math.random() * 4 + 2,
+                color,
+                life: Math.random() * 0.35 + 0.2,
+                maxLife: 0.55
+            });
+        }
+    }
+
+    function spawnFloatingText(x, y, text, color) {
+        floatingTexts.push({
+            x,
+            y,
+            text,
+            color,
+            life: 0.75,
+            vy: -75
+        });
+    }
+
+    // --- Combat Actions ---
+    function triggerJump() {
+        if (gameState !== 'playing') return;
+        if (player.jumpsLeft > 0) {
+            player.vy = player.jumpsLeft === 2 ? -760 : -670;
+            player.onGround = false;
+            player.jumpsLeft--;
+            playSound('jump');
+            spawnParticles(player.x, player.y, 'rgba(56, 189, 248, 0.75)', 7, 140);
+        }
+    }
+
+    function triggerSlash() {
+        if (gameState !== 'playing') return;
+        if (player.attackCooldown > 0) return;
+
+        player.attacking = true;
+        player.attackTimer = player.attackDuration;
+        player.attackCooldown = 0.16;
+        player.hitEnemiesThisSwing.clear();
+        player.comboStep = (player.comboStep + 1) % 2;
+
+        // Slight forward lunge for snappy combat feel
+        player.vx += player.facing * 180;
+
+        // Create glowing cyan or crimson slash arc
+        const isCyan = player.comboStep === 1;
+        slashArcs.push({
+            x: player.x + player.facing * 32,
+            y: player.y - player.h * 0.55,
+            facing: player.facing,
+            radius: 74,
+            color: isCyan ? '#38bdf8' : '#fb7185',
+            core: isCyan ? '#e0f2fe' : '#ffe4e6',
+            life: 0.19,
+            maxLife: 0.19,
+            flip: player.comboStep === 0
+        });
+
+        playSound('slash');
+    }
+
+    // --- Game Flow ---
+    function startGame() {
+        initAudio();
+        gameState = 'playing';
+        score = 0;
+        wave = 1;
+        kills = 0;
+        combo = 0;
+        maxCombo = 0;
+        comboTimer = 0;
+        enemies = [];
+        particles = [];
+        slashArcs = [];
+        floatingTexts = [];
+        hitstopTimer = 0;
+        screenShake = 0;
+        waveTransitionTimer = 0;
+
+        resetPlayer();
+        updateHeartsUI();
+        updateScoreUI();
+
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        hud.classList.remove('hidden');
+        touchControls.classList.remove('hidden');
+
+        startWave(1);
+    }
+
+    function triggerGameOver() {
+        gameState = 'gameover';
+        hud.classList.add('hidden');
+        touchControls.classList.add('hidden');
+        gameOverScreen.classList.remove('hidden');
+
+        finalScoreEl.textContent = score.toLocaleString();
+        finalWaveEl.textContent = wave;
+        finalKillsEl.textContent = kills;
+        finalComboEl.textContent = `${maxCombo}x`;
+    }
+
+    // --- Keyboard Listeners ---
+    window.addEventListener('keydown', (e) => {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(e.code)) {
+            e.preventDefault();
+        }
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if ((e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') && !e.repeat) {
+            triggerJump();
+        }
+        if ((e.code === 'KeyJ' || e.code === 'KeyK' || e.code === 'KeyZ' || e.code === 'KeyX') && !e.repeat) {
+            triggerSlash();
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    });
+
+    // Mouse Click to Slash on Canvas
+    canvas.addEventListener('mousedown', (e) => {
+        if (gameState === 'playing' && e.button === 0) {
+            initAudio();
+            triggerSlash();
+        }
+    });
+
+    // Touch Button Helpers
+    function bindHoldButton(btn, onDown, onUp) {
+        const start = (e) => {
+            e.preventDefault();
+            initAudio();
+            btn.classList.add('active');
+            onDown();
+        };
+        const end = (e) => {
+            e.preventDefault();
+            btn.classList.remove('active');
+            onUp();
+        };
+        btn.addEventListener('touchstart', start, { passive: false });
+        btn.addEventListener('touchend', end, { passive: false });
+        btn.addEventListener('touchcancel', end, { passive: false });
+        btn.addEventListener('mousedown', start);
+        btn.addEventListener('mouseup', end);
+        btn.addEventListener('mouseleave', end);
+    }
+
+    bindHoldButton(btnLeft, () => (keys.left = true), () => (keys.left = false));
+    bindHoldButton(btnRight, () => (keys.right = true), () => (keys.right = false));
+
+    function bindTapButton(btn, action) {
+        const handler = (e) => {
+            e.preventDefault();
+            initAudio();
+            btn.classList.add('active');
+            action();
+            setTimeout(() => btn.classList.remove('active'), 110);
+        };
+        btn.addEventListener('touchstart', handler, { passive: false });
+        btn.addEventListener('mousedown', handler);
+    }
+
+    bindTapButton(btnJump, triggerJump);
+    bindTapButton(btnSlash, triggerSlash);
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    muteBtn.addEventListener('click', () => {
+        isMuted = !isMuted;
+        soundOnIcon.classList.toggle('hidden', isMuted);
+        soundOffIcon.classList.toggle('hidden', !isMuted);
+    });
+
+    // --- Update Loop ---
+    function update(dt) {
+        // Always drift petals for living night atmosphere
+        petals.forEach(p => {
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.rot += p.vRot * dt;
+            if (p.x < -20) p.x = width + 20;
+            if (p.y > height + 20) {
+                p.y = -20;
+                p.x = Math.random() * width;
+            }
+        });
+
+        if (gameState !== 'playing') return;
+
+        // Hitstop freeze frame for juicy sword hits
+        if (hitstopTimer > 0) {
+            hitstopTimer -= dt;
+            return;
+        }
+
+        // Screen shake decay
+        if (screenShake > 0) {
+            screenShake = Math.max(0, screenShake - dt * 32);
+        }
+
+        // Combo decay
+        if (combo > 0) {
+            comboTimer -= dt;
+            if (comboTimer <= 0) {
+                combo = 0;
+                updateScoreUI();
+            }
+        }
+
+        // Player Movement
+        const moveSpeed = 380;
+        let moveDir = 0;
+        if (keys.left) moveDir -= 1;
+        if (keys.right) moveDir += 1;
+
+        if (moveDir !== 0) {
+            player.vx += (moveDir * moveSpeed - player.vx) * Math.min(1, dt * 16);
+            player.facing = moveDir;
+            player.runPhase += dt * 14;
+        } else {
+            player.vx *= Math.pow(0.001, dt);
+        }
+
+        player.vy += GRAVITY * dt;
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+
+        // Ground collision
+        if (player.y >= groundY) {
+            player.y = groundY;
+            player.vy = 0;
+            player.onGround = true;
+            player.jumpsLeft = 2;
+        }
+
+        // Arena Bounds
+        player.x = Math.max(26, Math.min(width - 26, player.x));
+
+        // Update trailing scarf physics
+        let leadX = player.x - player.facing * 8;
+        let leadY = player.y - player.h * 0.72;
+        for (let i = 0; i < player.scarfPoints.length; i++) {
+            const pt = player.scarfPoints[i];
+            pt.x += (leadX - pt.x) * Math.min(1, dt * 22);
+            pt.y += (leadY - pt.y + Math.sin(performance.now() * 0.012 + i) * 1.4) * Math.min(1, dt * 18);
+            leadX = pt.x - player.facing * 7;
+            leadY = pt.y + 1.5;
+        }
+
+        // Timers
+        if (player.invulnTimer > 0) player.invulnTimer -= dt;
+        if (player.attackCooldown > 0) player.attackCooldown -= dt;
+        if (player.attacking) {
+            player.attackTimer -= dt;
+            if (player.attackTimer <= 0) {
+                player.attacking = false;
+            }
+        }
+
+        // Wave Spawning
+        if (waveSpawnRemaining > 0) {
+            spawnCooldown -= dt;
+            if (spawnCooldown <= 0) {
+                spawnEnemy();
+                waveSpawnRemaining--;
+                spawnCooldown = Math.max(0.45, 1.35 - wave * 0.09);
+            }
+        } else if (enemies.length === 0) {
+            waveTransitionTimer += dt;
+            if (waveTransitionTimer >= 1.2) {
+                waveTransitionTimer = 0;
+                // Heal 1 heart on wave clear if injured
+                if (player.hp < player.maxHp) {
+                    player.hp++;
+                    updateHeartsUI();
+                    spawnFloatingText(player.x, player.y - player.h - 32, '+1 HP', '#4ade80');
+                }
+                startWave(wave + 1);
+            }
+        }
+
+        // Enemy Updates & Sword Collision
+        const slashCenterX = player.x + player.facing * 52;
+        const slashCenterY = player.y - player.h * 0.5;
+        const slashReach = 78;
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            const dx = player.x - e.x;
+            e.facing = dx >= 0 ? 1 : -1;
+
+            if (e.hurtTimer > 0) {
+                e.hurtTimer -= dt;
+                e.x += e.vx * dt;
+                e.vx *= Math.pow(0.05, dt);
+            } else {
+                // Dash ninja burst
+                if (e.type === 'dash') {
+                    e.dashTimer -= dt;
+                    if (e.dashTimer <= 0 && Math.abs(dx) < 320) {
+                        e.vx = e.facing * e.speed * 2.1;
+                        e.dashTimer = 2.1;
+                        spawnParticles(e.x, e.y - 25, '#a855f7', 5, 110);
+                    }
+                }
+                const targetVx = e.facing * e.speed;
+                e.vx += (targetVx - e.vx) * Math.min(1, dt * 8);
+                e.x += e.vx * dt;
+                e.runPhase += dt * (e.type === 'dash' ? 16 : e.type === 'samurai' ? 7 : 11);
+            }
+
+            if (e.attackCooldown > 0) e.attackCooldown -= dt;
+
+            // Check if hit by Areesh's sword slash
+            if (player.attacking && !player.hitEnemiesThisSwing.has(e)) {
+                const distX = Math.abs(e.x - slashCenterX);
+                const distY = Math.abs((e.y - e.h * 0.5) - slashCenterY);
+                if (distX < slashReach && distY < 72) {
+                    player.hitEnemiesThisSwing.add(e);
+                    e.hp -= 1;
+                    e.hurtTimer = 0.18;
+                    e.vx = player.facing * 320;
+
+                    playSound('hit');
+                    hitstopTimer = 0.032; // crisp impact freeze
+                    screenShake = 8;
+
+                    const sparkColor = player.comboStep === 1 ? '#38bdf8' : '#fb7185';
+                    spawnParticles(e.x, e.y - e.h * 0.55, sparkColor, 14, 340);
+                    spawnParticles(e.x, e.y - e.h * 0.55, '#ffffff', 6, 220);
+
+                    if (e.hp <= 0) {
+                        combo++;
+                        if (combo > maxCombo) maxCombo = combo;
+                        comboTimer = 2.6;
+                        kills++;
+                        const gained = e.points * (1 + Math.floor(combo / 5) * 0.5);
+                        score += Math.round(gained);
+                        updateScoreUI();
+
+                        spawnParticles(e.x, e.y - e.h * 0.5, e.accent, 22, 390);
+                        spawnFloatingText(e.x, e.y - e.h - 10, `+${Math.round(gained)}`, '#fde047');
+                        enemies.splice(i, 1);
+                        continue;
+                    } else {
+                        spawnFloatingText(e.x, e.y - e.h - 10, 'HIT!', '#fb923c');
+                    }
+                }
+            }
+
+            // Enemy hits Areesh
+            if (player.invulnTimer <= 0 && e.hurtTimer <= 0) {
+                const overlapX = Math.abs(player.x - e.x) < (player.w + e.w) * 0.42;
+                const overlapY = Math.abs(player.y - e.y) < 42;
+                if (overlapX && overlapY) {
+                    player.hp -= 1;
+                    player.invulnTimer = 1.1;
+                    player.vx = (player.x >= e.x ? 1 : -1) * 320;
+                    player.vy = -340;
+                    combo = 0;
+                    screenShake = 13;
+                    playSound('hurt');
+                    spawnParticles(player.x, player.y - player.h * 0.5, '#f43f5e', 16, 260);
+                    updateHeartsUI();
+                    updateScoreUI();
+
+                    if (player.hp <= 0) {
+                        triggerGameOver();
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Update Slash Arcs
+        for (let i = slashArcs.length - 1; i >= 0; i--) {
+            slashArcs[i].life -= dt;
+            if (slashArcs[i].life <= 0) slashArcs.splice(i, 1);
+        }
+
+        // Update Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 650 * dt;
+            p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Update Floating Texts
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const ft = floatingTexts[i];
+            ft.y += ft.vy * dt;
+            ft.life -= dt;
+            if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+    }
+
+    // --- Rendering ---
+    function drawBackground() {
+        // Deep night sky gradient
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+        skyGrad.addColorStop(0, '#040712');
+        skyGrad.addColorStop(0.55, '#0c1630');
+        skyGrad.addColorStop(1, '#1e1b4b');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Twinkling Stars
+        const time = performance.now() * 0.001;
+        stars.forEach(s => {
+            const twinkle = 0.5 + 0.5 * Math.sin(time * s.twinkleSpeed + s.x);
+            ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha * twinkle})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // Glowing Full Moon
+        const moonX = width * 0.72;
+        const moonY = Math.min(height * 0.24, 175);
+        const moonR = width < 640 ? 48 : 74;
+
+        const halo = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 2.8);
+        halo.addColorStop(0, 'rgba(224, 242, 254, 0.35)');
+        halo.addColorStop(0.45, 'rgba(56, 189, 248, 0.12)');
+        halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, moonR * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#f1f5f9';
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle Parallax Distant Mountains & Pagoda Silhouette
+        const parallaxX = (player.x - width / 2) * -0.04;
+        ctx.fillStyle = '#090e1d';
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.lineTo(width * 0.15 + parallaxX, groundY - 120);
+        ctx.lineTo(width * 0.35 + parallaxX, groundY - 55);
+        ctx.lineTo(width * 0.58 + parallaxX, groundY - 145);
+        ctx.lineTo(width * 0.8 + parallaxX, groundY - 70);
+        ctx.lineTo(width, groundY - 110);
+        ctx.lineTo(width, groundY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Silhouette Pagoda on left background
+        const px = width * 0.2 + parallaxX * 1.4;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(px - 22, groundY - 170, 44, 170);
+        for (let t = 0; t < 3; t++) {
+            const ty = groundY - 75 - t * 44;
+            const tw = 52 - t * 8;
+            ctx.beginPath();
+            ctx.moveTo(px - tw, ty);
+            ctx.quadraticCurveTo(px, ty - 22, px + tw, ty);
+            ctx.lineTo(px + tw - 8, ty + 8);
+            ctx.lineTo(px - tw + 8, ty + 8);
+            ctx.closePath();
+            ctx.fill();
+        }
+        // Spire
+        ctx.fillRect(px - 2, groundY - 210, 4, 42);
+
+        // Foreground Rooftop Arena
+        const roofGrad = ctx.createLinearGradient(0, groundY, 0, height);
+        roofGrad.addColorStop(0, '#1e293b');
+        roofGrad.addColorStop(0.18, '#0f172a');
+        roofGrad.addColorStop(1, '#020617');
+        ctx.fillStyle = roofGrad;
+        ctx.fillRect(0, groundY, width, height - groundY);
+
+        // Glowing cyan-tinted rooftop rim highlight
+        ctx.fillStyle = '#38bdf8';
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(0, groundY, width, 2);
+        ctx.globalAlpha = 1;
+
+        // Subtle rooftop tiles
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = 2;
+        for (let x = 0; x < width; x += 44) {
+            ctx.beginPath();
+            ctx.moveTo(x, groundY + 2);
+            ctx.lineTo(x - 10, groundY + 28);
+            ctx.stroke();
+        }
+    }
+
+    function drawPetals() {
+        petals.forEach(p => {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        });
+    }
+
+    function drawAreesh() {
+        // Flashing when invulnerable
+        if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
+            return;
+        }
+
+        // Flowing Ninja Scarf
+        if (player.scarfPoints.length > 1) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 7;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(player.scarfPoints[0].x, player.scarfPoints[0].y);
+            for (let i = 1; i < player.scarfPoints.length; i++) {
+                ctx.lineTo(player.scarfPoints[i].x, player.scarfPoints[i].y);
+            }
+            ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+
+        // Name Tag above Areesh
+        ctx.font = '800 12px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.65)';
+        ctx.fillRect(-26, -player.h - 24, 52, 16);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText(player.name, 0, -player.h - 12);
+
+        // Ground shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 22, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.scale(player.facing, 1);
+
+        // Legs animation
+        const swing = player.onGround && Math.abs(player.vx) > 25 ? Math.sin(player.runPhase) * 11 : 0;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-4, -22);
+        ctx.lineTo(-4 - swing, -2);
+        ctx.moveTo(4, -22);
+        ctx.lineTo(4 + swing, -2);
+        ctx.stroke();
+
+        // Torso
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(-13, -48, 26, 30, 7);
+        ctx.fill();
+
+        // Crimson Sash
+        ctx.fillStyle = '#e11d48';
+        ctx.fillRect(-13, -27, 26, 6);
+
+        // Head & Hood
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(0, -54, 13, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Glowing Cyan Ninja Eyes / Headband
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-11, -60, 22, 4);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 8;
+        ctx.fillRect(3, -55, 7, 3);
+        ctx.shadowBlur = 0;
+
+        // Katana Blade
+        ctx.save();
+        ctx.translate(8, -36);
+        const angle = player.attacking ? (player.comboStep === 1 ? 1.15 : -0.85) : -0.45;
+        ctx.rotate(angle);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(-8, -3, 12, 6); // hilt
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(4, -5, 4, 10); // guard
+        ctx.fillStyle = '#e2e8f0';
+        ctx.shadowColor = player.comboStep === 1 ? '#38bdf8' : '#fb7185';
+        ctx.shadowBlur = player.attacking ? 12 : 4;
+        ctx.beginPath();
+        ctx.moveTo(8, -2.5);
+        ctx.lineTo(48, -2);
+        ctx.lineTo(54, 0);
+        ctx.lineTo(48, 2);
+        ctx.lineTo(8, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.restore();
+    }
+
+    function drawEnemies() {
+        enemies.forEach(e => {
+            ctx.save();
+            ctx.translate(e.x, e.y);
+
+            // Shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.beginPath();
+            ctx.ellipse(0, 2, e.w * 0.58, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.scale(e.facing, 1);
+
+            const hurtFlash = e.hurtTimer > 0;
+            const swing = Math.sin(e.runPhase) * 9;
+
+            // Legs
+            ctx.strokeStyle = hurtFlash ? '#ffffff' : e.color;
+            ctx.lineWidth = e.type === 'samurai' ? 11 : 8;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-5, -20);
+            ctx.lineTo(-5 - swing, -2);
+            ctx.moveTo(5, -20);
+            ctx.lineTo(5 + swing, -2);
+            ctx.stroke();
+
+            // Body
+            ctx.fillStyle = hurtFlash ? '#ffffff' : e.color;
+            ctx.beginPath();
+            ctx.roundRect(-e.w / 2, -e.h + 14, e.w, e.h - 32, 6);
+            ctx.fill();
+
+            // Armor Accent
+            ctx.fillStyle = e.accent;
+            ctx.fillRect(-e.w / 2, -e.h * 0.48, e.w, 5);
+
+            // Head
+            ctx.fillStyle = hurtFlash ? '#ffffff' : e.color;
+            ctx.beginPath();
+            ctx.arc(0, -e.h + 10, e.type === 'samurai' ? 14 : 11, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Samurai Horned Helmet
+            if (e.type === 'samurai') {
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(-8, -e.h + 2);
+                ctx.lineTo(-16, -e.h - 14);
+                ctx.moveTo(8, -e.h + 2);
+                ctx.lineTo(16, -e.h - 14);
+                ctx.stroke();
+            }
+
+            // Glowing Enemy Eyes
+            ctx.fillStyle = e.accent;
+            ctx.fillRect(2, -e.h + 7, 7, 3);
+
+            // Enemy Weapon
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(8, -e.h * 0.55, 28, 3);
+
+            ctx.restore();
+
+            // Health bar for multi-HP enemies (Samurai)
+            if (e.maxHp > 1) {
+                const bw = 38;
+                const ratio = Math.max(0, e.hp / e.maxHp);
+                ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                ctx.fillRect(e.x - bw / 2, e.y - e.h - 16, bw, 5);
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(e.x - bw / 2, e.y - e.h - 16, bw * ratio, 5);
+            }
+        });
+    }
+
+    function drawSlashArcs() {
+        slashArcs.forEach(arc => {
+            const alpha = arc.life / arc.maxLife;
+            ctx.save();
+            ctx.translate(arc.x, arc.y);
+            ctx.scale(arc.facing, arc.flip ? -1 : 1);
+            ctx.globalAlpha = alpha;
+
+            ctx.strokeStyle = arc.color;
+            ctx.lineWidth = 18 * alpha;
+            ctx.lineCap = 'round';
+            ctx.shadowColor = arc.color;
+            ctx.shadowBlur = 22;
+            ctx.beginPath();
+            ctx.arc(-18, 0, arc.radius, -Math.PI * 0.42, Math.PI * 0.42);
+            ctx.stroke();
+
+            ctx.strokeStyle = arc.core;
+            ctx.lineWidth = 6 * alpha;
+            ctx.beginPath();
+            ctx.arc(-18, 0, arc.radius + 3, -Math.PI * 0.36, Math.PI * 0.36);
+            ctx.stroke();
+
+            ctx.restore();
+        });
+    }
+
+    function drawParticles() {
+        particles.forEach(p => {
+            const alpha = Math.max(0, p.life / p.maxLife);
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        });
+    }
+
+    function drawFloatingTexts() {
+        floatingTexts.forEach(ft => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, ft.life / 0.75);
+            ctx.font = '800 15px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = ft.color;
+            ctx.shadowColor = 'rgba(0,0,0,0.8)';
+            ctx.shadowBlur = 4;
+            ctx.fillText(ft.text, ft.x, ft.y);
+            ctx.restore();
+        });
+    }
+
+    function render() {
+        ctx.save();
+        if (screenShake > 0) {
+            const sx = (Math.random() - 0.5) * screenShake;
+            const sy = (Math.random() - 0.5) * screenShake;
+            ctx.translate(sx, sy);
+        }
+
+        drawBackground();
+        drawPetals();
+        drawEnemies();
+        drawAreesh();
+        drawSlashArcs();
+        drawParticles();
+        drawFloatingTexts();
+
+        ctx.restore();
+    }
+
+    // --- Main Game Loop ---
+    function loop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+        lastTime = timestamp;
+
+        update(dt);
+        render();
+
+        requestAnimationFrame(loop);
+    }
+
+    window.onload = function () {
+        resize();
+        resetPlayer();
+        requestAnimationFrame(loop);
+    };
+})();
+</script>
+</body>
+</html>
